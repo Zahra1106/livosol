@@ -1,4 +1,5 @@
 require('dotenv').config();
+require('dns').setServers(['8.8.8.8', '1.1.1.1']);
 require('./asyncPatch');
 const express = require('express');
 const http = require('http');
@@ -17,7 +18,9 @@ if (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 16) { console.err
 
 const app = express();
 const server = http.createServer(app);
-const origin = process.env.CLIENT_URL ? process.env.CLIENT_URL.split(',') : true;
+const origin = process.env.CLIENT_URL
+  ? process.env.CLIENT_URL.split(',').map((s) => s.trim().replace(/\/+$/, ''))
+  : true;
 const io = new Server(server, { cors: { origin } });
 app.set('io', io);
 app.set('trust proxy', 1);
@@ -49,9 +52,9 @@ if (fs.existsSync(dist)) {
 
 app.use((err, req, res, next) => {
   console.error(err);
-  res.status(err.status || 400).json({ message: err.message || 'Server error' });
+  const bad = ['ValidationError', 'MulterError', 'CastError'].includes(err.name);
+  res.status(err.status || (bad ? 400 : 500)).json({ message: err.message || 'Server error' });
 });
-// make async route errors reach handler (Express 4)
 process.on('unhandledRejection', (e) => console.error('unhandledRejection', e));
 
 mongoose.connect(process.env.MONGO_URI).then(() => {
